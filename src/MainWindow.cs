@@ -2485,6 +2485,50 @@ namespace TinyFan
             return RenderVisualPng(_root, w, h, scale);
         }
 
+#if RUN_TESTS
+        internal void ApplyDemoShowcaseState(int tabIndex)
+        {
+            SwitchTab(tabIndex, false);
+            _boardBadge.Text = "Z690-A D4 · NCT6798D (0xD42B)";
+            _serviceState = ServiceInstallState.Running;
+            _usingService = true;
+            SyncServiceButton();
+
+            double[] cpuH = { 8.4, 9.1, 11.2, 10.5, 13.8, 12.1, 9.7, 10.4, 14.2, 12.8, 11.5, 12.4, 13.1, 11.8, 10.9, 12.6 };
+            double[] tmpH = { 39, 40, 41, 40, 42, 42, 41, 40, 43, 42, 41, 41, 42, 41, 40, 41 };
+            double[] rpmH = { 438, 442, 446, 444, 452, 450, 446, 443, 455, 451, 447, 448, 450, 448, 445, 448 };
+            double[] ramH = { 31.2, 31.3, 31.4, 31.4, 31.6, 31.5, 31.5, 31.6, 31.8, 31.7, 31.7, 31.8, 31.8, 31.7, 31.8, 31.8 };
+            double[][] all = { cpuH, tmpH, rpmH, ramH };
+            for (int i = 0; i < 4; i++)
+            {
+                _history[i].Clear();
+                _history[i].AddRange(all[i]);
+            }
+            _lastCpuPct = cpuH[cpuH.Length - 1];
+            _lastRamPct = ramH[ramH.Length - 1];
+            UpdateLiveViews(false);
+
+            // Re-render sparklines from populated history
+            for (int i = 0; i < 4; i++)
+            {
+                var hist = _history[i];
+                double min = hist.Min(), max = hist.Max();
+                double span = Math.Max(i == 2 ? 150.0 : 6.0, max - min);
+                double mid = (min + max) * 0.5;
+                var pts = new PointCollection();
+                for (int j = 0; j < hist.Count; j++)
+                    pts.Add(new Point(1.0 + 76.0 * j / (hist.Count - 1), 13.0 - ((hist[j] - mid) / span) * 20.0));
+                _sparklines[i].Points = pts;
+            }
+
+            if (tabIndex == 0)
+                SetStatus(Mint, "已秒连后台服务 (3 ms)", "后台服务持续运行 · 主板 Aura (3路 ARGB) · 内存×4 (32灯) · 影驰 RTX 4080 SUPER");
+            else
+                SetStatus(Mint, "已永久生效「" + RgbCatalog.GetMeta(ActiveRgbProfile.Mode).Name + "」→ 主板 Aura + 皇家戟×4 + 影驰 RTX 4080 SUPER",
+                    "已写入硬件闪存与配置 · 后台服务持续守护");
+        }
+#endif
+
         // =========================================================================
         // Entry Point
         // =========================================================================

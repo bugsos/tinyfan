@@ -1,6 +1,21 @@
 # TinyFan — 轻量一体式风扇与灯效控制工具（纯 C# WPF · 零奥创依赖）
 
-面向 **ASUS ROG STRIX Z690-A GAMING WIFI D4** + **芝奇皇家戟 DDR4** + **影驰 RTX 4080 SUPER** 打造的纯 C#（.NET Framework 4.8 WPF）便携单文件整机控制工具。集**硬件级 EQ 极安静双模风扇**、**10Hz 流畅加减速**与**全机 RGB 灯效控制**于一体，零 Rust、零奥创服务、零第三方不安全驱动，开箱即用。
+面向 **ASUS ROG STRIX Z690-A GAMING WIFI D4** + **芝奇皇家戟 DDR4** + **影驰 RTX 4080 SUPER** 打造的纯 C#（.NET Framework 4.8 WPF）便携单文件整机控制工具。集**硬件级 EQ 极安静双模风扇**、**10Hz 流畅加减速**、**全机 RGB 灯效控制**与 **Windows 后台服务**于一体，零 Rust、零奥创服务、零第三方不安全驱动，开箱即用。
+
+## 界面预览
+
+### 风扇调节（EQ 极安静双模 · 10Hz 流畅加减速）
+![风扇调节界面](docs/screenshots/fan-control.png)
+
+### 灯效控制（全设备同步 · 彩虹流光）
+![全设备同步灯效](docs/screenshots/rgb-sync.png)
+
+### 分区独立控制（显卡直控 / 5V 同步线切换）
+![显卡独立灯效控制](docs/screenshots/rgb-gpu.png)
+
+## 下载使用（win32-x86-64）
+
+前往 [Releases](https://github.com/bugsos/tinyfan/releases) 下载 `TinyFan-v1.0.0-win32-x86_64.zip`（或单文件 `TinyFan-v1.0.0-win32-x86_64.exe`），解压后以管理员身份运行即可（风扇与内存 SMBus 需先安装开源 WHQL 签名驱动 [PawnIO](https://pawnio.eu/)）。
 
 ## 核心功能
 

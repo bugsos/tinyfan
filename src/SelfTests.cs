@@ -385,6 +385,32 @@ namespace TinyFan
                 File.WriteAllBytes(Path.Combine(snapDir, "tinyfan_tab_rgb_gpu.png"), pngRgbGpu);
             }
 
+            string demoDir = Environment.GetEnvironmentVariable("TINYFAN_DEMO_SHOTS");
+            if (Directory.Exists(demoDir))
+            {
+                var dCfg = AppConfig.CreateDefault();
+                dCfg.Rgb.SyncAll = true;
+                dCfg.Rgb.SelectedZone = 0;
+                dCfg.Rgb.Global.Mode = RgbMode.Rainbow;
+                dCfg.Rgb.Global.Color = new RgbColor(98, 154, 255);
+                dCfg.Rgb.Global.Brightness = 85;
+                dCfg.Rgb.Global.Speed = 60;
+                var dWin = new MainWindow(dCfg, null, true, false);
+                dWin.ApplyDemoShowcaseState(0);
+                File.WriteAllBytes(Path.Combine(demoDir, "fan-control.png"), dWin.RenderSnapshot(1180, 748, 1.5, 0));
+
+                dWin.ApplyDemoShowcaseState(1);
+                File.WriteAllBytes(Path.Combine(demoDir, "rgb-sync.png"), dWin.RenderSnapshot(1180, 748, 1.5, 1));
+
+                dCfg.Rgb.SyncAll = false;
+                dCfg.Rgb.SelectedZone = (int)RgbZoneId.Gpu;
+                dCfg.Rgb.Zones[(int)RgbZoneId.Gpu].Mode = RgbMode.Static;
+                dCfg.Rgb.Zones[(int)RgbZoneId.Gpu].Color = new RgbColor(56, 224, 196);
+                dCfg.Rgb.Zones[(int)RgbZoneId.Gpu].Brightness = 90;
+                dWin.ApplyDemoShowcaseState(1);
+                File.WriteAllBytes(Path.Combine(demoDir, "rgb-gpu.png"), dWin.RenderSnapshot(1180, 748, 1.5, 1));
+            }
+
             Console.WriteLine("PASS ALL TINYFAN FAN + AURA + ENE DRAM + GALAX GPU + WPF DUAL-TAB TESTS");
             return 0;
         }
