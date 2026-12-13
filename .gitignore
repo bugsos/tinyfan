@@ -1,0 +1,15 @@
+# Build output & runtime portable config
+dist/
+bin/
+obj/
+*.tmp
+*.log
+tinyfan_dump.txt
+tinyfan_diag.txt
+
+# IDE / editor files
+.vs/
+.vscode/
+*.user
+*.suo
+*.pdb
