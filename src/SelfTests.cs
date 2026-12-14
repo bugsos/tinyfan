@@ -367,6 +367,41 @@ namespace TinyFan
             uiCfg.Rgb.Global.Speed = 60;
             var win = new MainWindow(uiCfg, null, true, false);
 
+            // 6a. Service-mode vs Standalone UI lifecycle (close/minimize should exit cleanly when Windows Service is running)
+            win.SetTestServiceLifecycle(ServiceInstallState.Running, false, false);
+            Assert(win.IsServiceManagedMode && !win.EvaluateCloseToTray(true) && !win.EvaluateMinimizeToTray(true),
+                "Service running on startup must exit on close and minimize to taskbar (not linger in tray)");
+            win.SetTestServiceLifecycle(ServiceInstallState.Running, true, true);
+            Assert(win.IsServiceManagedMode && !win.EvaluateCloseToTray(true) && !win.EvaluateMinimizeToTray(true),
+                "Connected to service must exit on close and leave only 1 background service process");
+            win.SetTestServiceLifecycle(ServiceInstallState.NotInstalled, false, true);
+            Assert(!win.IsServiceManagedMode && win.EvaluateCloseToTray(true) && win.EvaluateMinimizeToTray(true),
+                "Standalone mode preserves close/minimize to tray");
+            win.SetTestServiceLifecycle(ServiceInstallState.Running, false, true);
+            Assert(!win.IsServiceManagedMode && win.EvaluateCloseToTray(true),
+                "Fallback to local hardware preserves tray lifecycle when pipe is not connected");
+
+            // 6b. Single-instance wake handle closes cleanly and can be re-created immediately
+            {
+                string testEv = @"Local\TinyFan_TestWake_" + Guid.NewGuid().ToString("N");
+                bool c1, c2, c3;
+                using (var ev1 = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, testEv, out c1))
+                {
+                    Assert(c1, "First wake handle created");
+                    using (var ev2 = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, testEv, out c2))
+                    {
+                        Assert(!c2, "Second launch detects existing instance");
+                        ev2.Set();
+                        Assert(ev1.WaitOne(500), "Existing instance receives wake signal");
+                    }
+                    ev1.Close(); // Mirrors OnWindowClosing early close; outer using Dispose must remain idempotent
+                }
+                using (var ev3 = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, testEv, out c3))
+                {
+                    Assert(c3, "New launch creates fresh instance after previous UI closes");
+                }
+            }
+
             byte[] pngFan = win.RenderSnapshot(1180, 748, 1.0, 0);
             byte[] pngRgb = win.RenderSnapshot(1180, 748, 1.0, 1);
             // Also snapshot individual GPU zone view to verify contextual controls

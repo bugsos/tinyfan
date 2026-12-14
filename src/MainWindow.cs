@@ -117,6 +117,7 @@ namespace TinyFan
         bool _isPreview;
         ServiceInstallState _serviceState;
         bool _usingService;
+        bool _hwInitDone;
         bool _serviceBusy;
         ushort _chipId;
         string _backendName = "连接中...";
@@ -151,8 +152,23 @@ namespace TinyFan
         DispatcherTimer _rgbAnimTick;
         readonly Stopwatch _animClock = Stopwatch.StartNew();
 
+        const int SW_RESTORE = 9;
+        const uint ASFW_ANY = 0xFFFFFFFF;
+
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+
+        [DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+        [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr hWnd);
 
         protected override void OnSourceInitialized(EventArgs e)
         {
@@ -220,7 +236,7 @@ namespace TinyFan
             Closing += OnWindowClosing;
             StateChanged += delegate
             {
-                if (WindowState == WindowState.Minimized && _tray != null && _config.MinimizeToTray)
+                if (WindowState == WindowState.Minimized && ShouldHideToTrayOnMinimize)
                     Hide();
             };
 
@@ -228,10 +244,12 @@ namespace TinyFan
             {
                 Loaded += delegate
                 {
+                    InitSingleInstanceWake();
                     InitTray();
+                    SyncTrayVisibility();
                     StartHardwareWorker();
                     StartTimers();
-                    if (startInTray && _tray != null)
+                    if (startInTray && !IsServiceManagedMode && _tray != null)
                         Dispatcher.BeginInvoke((Action)Hide, DispatcherPriority.ApplicationIdle);
                 };
             }
@@ -257,6 +275,21 @@ namespace TinyFan
                 UpdateLiveViews(true);
                 SyncRgbControls();
             }
+        }
+
+        internal bool IsServiceManagedMode
+        {
+            get { return _usingService || (!_hwInitDone && _serviceState == ServiceInstallState.Running); }
+        }
+
+        internal bool ShouldHideToTrayOnClose
+        {
+            get { return !_quitting && !IsServiceManagedMode && _tray != null && _config.CloseToTray; }
+        }
+
+        internal bool ShouldHideToTrayOnMinimize
+        {
+            get { return !IsServiceManagedMode && _tray != null && _config.MinimizeToTray; }
         }
 
         FanProfile CurrentProfile { get { return _config.Fans[_selectedFan]; } }
@@ -360,7 +393,7 @@ namespace TinyFan
             else if (_serviceState == ServiceInstallState.Running)
             {
                 glyph = "\uE73E"; text = "后台服务: 运行中"; style = 2;
-                tip = "TinyFan Windows 后台服务正在运行：\n· 开机自动生效风扇曲线与灯效（无需手动启动）\n· 休眠唤醒后自动恢复\n· 再次打开界面毫秒级秒连\n点击可停止并卸载服务。";
+                tip = "TinyFan Windows 后台服务正在运行：\n· 开机自动生效风扇曲线与灯效（无需手动启动）\n· 休眠唤醒后自动恢复\n· 关闭窗口即退出界面进程，仅留后台服务运行（0 占用）\n· 再次打开界面毫秒级秒连\n点击可停止并卸载服务。";
             }
             else if (_serviceState == ServiceInstallState.Stopped || _serviceState == ServiceInstallState.Pending)
             {
@@ -1680,8 +1713,11 @@ namespace TinyFan
                 Dispatcher.BeginInvoke((Action)delegate
                 {
                     _serviceBusy = false;
+                    _usingService = false;
+                    _hwInitDone = false;
                     _serviceState = newState;
                     SyncServiceButton();
+                    SyncTrayVisibility();
                     if (!_closing) StartHardwareWorker();
                     if (err != null)
                         SetStatus(ErrRed, "操作后台服务失败", err);
@@ -2076,13 +2112,16 @@ namespace TinyFan
             Dispatcher.BeginInvoke((Action)delegate
             {
                 _usingService = viaService;
+                _hwInitDone = true;
                 _isPreview = !hasFan;
                 _chipId = cid;
                 _backendName = bname;
                 _rgbInv = inv ?? new RgbHardwareInventory();
                 if (tel != null) _telemetry = tel;
                 if (viaService) _serviceState = ServiceInstallState.Running;
+                else if (_serviceState == ServiceInstallState.Running) _serviceState = ServiceManager.QueryState();
                 SyncServiceButton();
+                SyncTrayVisibility();
 
                 string msTag = string.Format(" ({0:0} ms)", connectMs);
                 if (hasFan)
@@ -2299,8 +2338,10 @@ namespace TinyFan
                 Dispatcher.BeginInvoke((Action)delegate
                 {
                     _usingService = false;
+                    _hwInitDone = false;
                     _serviceState = st;
                     SyncServiceButton();
+                    SyncTrayVisibility();
                     SetStatus(Orange, "与后台服务连接断开，正在重连...", "自动检测服务状态或回退至本地直连");
                 });
                 Thread.Sleep(400);
@@ -2408,6 +2449,17 @@ namespace TinyFan
         // System Tray & Lifecycle
         // =========================================================================
 
+        void InitSingleInstanceWake()
+        {
+            if (_singleWake != null && _wakeReg == null)
+            {
+                _wakeReg = ThreadPool.RegisterWaitForSingleObject(_singleWake, delegate
+                {
+                    if (!_closing) Dispatcher.BeginInvoke((Action)RestoreWindow);
+                }, null, Timeout.Infinite, false);
+            }
+        }
+
         void InitTray()
         {
             try
@@ -2423,19 +2475,18 @@ namespace TinyFan
                     Icon = _trayIcon,
                     Text = "TinyFan · 风扇与灯效控制",
                     ContextMenu = _trayMenu,
-                    Visible = true
+                    Visible = !IsServiceManagedMode
                 };
                 _tray.DoubleClick += delegate { RestoreWindow(); };
             }
             catch { DisposeTray(); }
+        }
 
-            if (_singleWake != null)
-            {
-                _wakeReg = ThreadPool.RegisterWaitForSingleObject(_singleWake, delegate
-                {
-                    if (!_closing) Dispatcher.BeginInvoke((Action)RestoreWindow);
-                }, null, Timeout.Infinite, false);
-            }
+        void SyncTrayVisibility()
+        {
+            if (_tray == null) return;
+            bool wantTray = !IsServiceManagedMode;
+            if (_tray.Visible != wantTray) _tray.Visible = wantTray;
         }
 
         void RestoreWindow()
@@ -2443,14 +2494,28 @@ namespace TinyFan
             if (_closing) return;
             if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+                    SetForegroundWindow(hwnd);
+                }
+            }
+            catch { }
+            bool wasTopmost = Topmost;
+            Topmost = true;
+            Topmost = wasTopmost;
             Activate();
+            Focus();
         }
 
         void ForceQuit() { _quitting = true; Close(); }
 
         void OnWindowClosing(object sender, CancelEventArgs e)
         {
-            if (!_quitting && _tray != null && _config.CloseToTray)
+            if (ShouldHideToTrayOnClose)
             {
                 e.Cancel = true;
                 Hide();
@@ -2461,7 +2526,8 @@ namespace TinyFan
             _wakePoll.Set();
             if (_uiTick != null) _uiTick.Stop();
             if (_rgbAnimTick != null) _rgbAnimTick.Stop();
-            if (_wakeReg != null) _wakeReg.Unregister(null);
+            if (_wakeReg != null) { _wakeReg.Unregister(null); _wakeReg = null; }
+            if (_singleWake != null) { try { _singleWake.Close(); } catch { } }
             DisposeTray();
             if (!_usingService) { try { _config.Save(); } catch { } }
         }
@@ -2486,6 +2552,23 @@ namespace TinyFan
         }
 
 #if RUN_TESTS
+        internal void SetTestServiceLifecycle(ServiceInstallState svcState, bool usingService, bool hwInitDone)
+        {
+            _serviceState = svcState;
+            _usingService = usingService;
+            _hwInitDone = hwInitDone;
+        }
+
+        internal bool EvaluateCloseToTray(bool hasTray)
+        {
+            return !_quitting && !IsServiceManagedMode && hasTray && _config.CloseToTray;
+        }
+
+        internal bool EvaluateMinimizeToTray(bool hasTray)
+        {
+            return !IsServiceManagedMode && hasTray && _config.MinimizeToTray;
+        }
+
         internal void ApplyDemoShowcaseState(int tabIndex)
         {
             SwitchTab(tabIndex, false);
@@ -2647,6 +2730,7 @@ namespace TinyFan
                 {
                     if (!createdNew)
                     {
+                        try { AllowSetForegroundWindow(ASFW_ANY); } catch { }
                         _singleWake.Set();
                         return 0;
                     }

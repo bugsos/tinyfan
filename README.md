@@ -15,7 +15,7 @@
 
 ## 下载使用（win32-x86-64）
 
-前往 [Releases](https://github.com/bugsos/tinyfan/releases) 下载 `TinyFan-v1.0.0-win32-x86_64.zip`（或单文件 `TinyFan-v1.0.0-win32-x86_64.exe`），解压后以管理员身份运行即可（风扇与内存 SMBus 需先安装开源 WHQL 签名驱动 [PawnIO](https://pawnio.eu/)）。
+前往 [Releases](https://github.com/bugsos/tinyfan/releases) 下载 `TinyFan-v1.0.1-win32-x86_64.zip`（或单文件 `TinyFan-v1.0.1-win32-x86_64.exe`），解压后以管理员身份运行即可（风扇与内存 SMBus 需先安装开源 WHQL 签名驱动 [PawnIO](https://pawnio.eu/)）。
 
 ## 核心功能
 
